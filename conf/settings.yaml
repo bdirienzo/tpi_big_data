@@ -33,10 +33,8 @@ weather:
   max_retries: 3
   timeout_seconds: 60
   pause_seconds: 2
-  max_api_cost: 5000
 
 holidays:
-  enabled: false
   api_url: https://date.nager.at/api/v3/PublicHolidays
   country: US
   timeout_seconds: 30
