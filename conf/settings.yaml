@@ -1,0 +1,42 @@
+# Configuración del pipeline TPI Vuelos.
+# Los parámetros del Job (catalog, start_date, end_date) pisan estos valores.
+
+catalog: tpi_vuelos_dev
+
+schemas:
+  bronze: bronze
+  silver: silver
+  gold: gold
+
+landing:
+  volume: landing          # volumen en el esquema bronze: /Volumes/<catalog>/bronze/landing
+  files:
+    flights: flights.csv
+    airlines: airlines.csv
+    airports: airports.csv
+
+period:
+  start_date: "2015-01-01"
+  end_date: "2015-12-31"
+
+weather:
+  api_url: https://archive-api.open-meteo.com/v1/archive
+  top_n_airports: 50
+  timezone: auto
+  hourly_variables:
+    - temperature_2m
+    - precipitation
+    - snowfall
+    - wind_speed_10m
+    - wind_gusts_10m
+    - cloud_cover
+  max_retries: 3
+  timeout_seconds: 60
+
+holidays:
+  enabled: false
+  api_url: https://date.nager.at/api/v3/PublicHolidays
+  country: US
+
+ml:
+  delay_threshold_minutes: 15
