@@ -32,4 +32,35 @@ def test_horario_hhmm_a_timestamp(spark):
     row = clean_one(spark, flight("5", "430"))
     assert row.flight_date == date(2015, 1, 1)
     assert row.dep == "2015-01-01 00:05"
-    assert
+    assert row.sched_dep_hour == 0
+    assert row.arr == "2015-01-01 04:30"
+
+
+def test_vuelo_nocturno_llega_al_dia_siguiente(spark):
+    row = clean_one(spark, flight("2330", "0750"))
+    assert row.arr == "2015-01-02 07:50"
+
+
+def test_2400_es_medianoche_del_dia_siguiente(spark):
+    row = clean_one(spark, flight("1435", "2400"))
+    assert row.arr == "2015-01-02 00:00"
+
+
+def test_tipos_y_flags(spark):
+    row = clean_one(spark, flight("1435", "1800", cancelled="1", arr_delay=None))
+    assert row.is_cancelled is True
+    assert row.is_diverted is False
+    assert row.arr_delay is None
+    assert row.dep_delay == -11
+    assert row.distance == 1448
+
+
+def test_duplicado_exacto_se_elimina(spark):
+    df = spark.createDataFrame([flight("5", "430"), flight("5", "430")], SCHEMA)
+    assert clean_flights(df).count() == 1
+
+
+def test_mismo_vuelo_distinto_destino_no_se_elimina(spark):
+    # Caso real: AA 803 desde STT el 29/08/2015 a CLT y a SJU
+    df = spark.createDataFrame([flight("1435", "1827", dest="CLT"), flight("1435", "1500", dest="SJU")], SCHEMA)
+    assert clean_flights(df).select("flight_id").distinct().count() == 2
