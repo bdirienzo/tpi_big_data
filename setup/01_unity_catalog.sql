@@ -39,6 +39,14 @@ GRANT ALL PRIVILEGES ON CATALOG tpi_vuelos_dev TO `psevilla@mail.austral.edu.ar`
 GRANT ALL PRIVILEGES ON CATALOG tpi_vuelos_dev TO `bdirienzo@mail.austral.edu.ar`;
 GRANT ALL PRIVILEGES ON CATALOG tpi_vuelos_dev TO `salmironnanni@mail.austral.edu.ar`;
 
+-- Permiso sobre la credencial (así el setup lo puede correr cualquiera del equipo)
+GRANT ALL PRIVILEGES ON STORAGE CREDENTIAL cred_tpi_vuelos TO `psevilla@mail.austral.edu.ar`;
+GRANT ALL PRIVILEGES ON STORAGE CREDENTIAL cred_tpi_vuelos TO `bdirienzo@mail.austral.edu.ar`;
+GRANT ALL PRIVILEGES ON STORAGE CREDENTIAL cred_tpi_vuelos TO `salmironnanni@mail.austral.edu.ar`;
+
+-- Permisos al service principal con el que corre el Job (sp-tpi-vuelos-job)
+GRANT ALL PRIVILEGES ON CATALOG tpi_vuelos_dev TO `2faa3f7d-4460-4f38-9a2f-0dbbfa5c6394`;
+
 -- 6. Lectura de gold para la cátedra (completar cuando la cátedra pase el usuario/grupo)
 -- GRANT USE CATALOG ON CATALOG tpi_vuelos_dev TO `catedra`;
 -- GRANT USE SCHEMA, SELECT ON SCHEMA tpi_vuelos_dev.gold TO `catedra`;
