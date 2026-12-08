@@ -1,6 +1,6 @@
 from pyspark.sql import functions as F
 
-from vuelos.gold.dim_weather import make_dim_weather
+from vuelos.gold.dimensions import make_dim_weather
 from vuelos.gold.fact_flights import make_fact_flights, orphan_counts
 from vuelos.gold.weather_join import join_weather
 

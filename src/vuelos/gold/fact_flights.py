@@ -1,7 +1,7 @@
 from pyspark.sql import functions as F
 
 from vuelos.common.config import table_name
-from vuelos.gold.dim_weather import categorize
+from vuelos.gold.dimensions import categorize
 from vuelos.gold.publish import publish_table
 from vuelos.gold.weather_join import join_weather
 
