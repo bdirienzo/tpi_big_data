@@ -8,6 +8,7 @@ from vuelos.bronze.weather_ingestion import (
 
 from vuelos.common.api_requests import FetchResult
 from vuelos.common.config import load_settings
+from vuelos.common.airport_codes import normalize_airport_codes
 
 
 def test_select_top_airports(spark):
@@ -17,15 +18,29 @@ def test_select_top_airports(spark):
     )
 
     airports = spark.createDataFrame(
-        [("ATL", "33.64", "-84.43"), ("JFK", "40.64", "-73.78")],
+        [
+            ("ATL", "33.64", "-84.43"),
+            ("JFK", "40.64", "-73.78")
+        ],
         ["IATA_CODE", "LATITUDE", "LONGITUDE"]
     )
 
-    result = select_top_airports(flights, airports, n=2).collect()
+    mapping = {"10397": "ATL"}
 
-    counts = {row["airport_code"]: row["n_flights"] for row in result}
+    flights = normalize_airport_codes(
+        flights, mapping, ["ORIGIN_AIRPORT"]
+    )
 
-    assert counts == {"ATL": 2, "JFK": 1}
+    result = select_top_airports(
+        flights, airports, n=2
+    ).collect()
+
+    counts = {
+        row["airport_code"]: row["n_flights"]
+        for row in result
+    }
+
+    assert counts == {"ATL": 3, "JFK": 1}
 
 
 def test_estimate_api_cost():

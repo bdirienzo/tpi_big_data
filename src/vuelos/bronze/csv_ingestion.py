@@ -19,7 +19,8 @@ def ingest_csv(spark, settings, file_key, batch_id):
 
     path = landing_path(settings, file_key)
     target = table_name(settings, "bronze", f"{file_key}_raw")
-    source = f"kaggle:{settings['landing']['files'][file_key]}"
+    provider = "bts" if file_key == "airport_codes" else "kaggle"
+    source = f"{provider}:{settings['landing']['files'][file_key]}"
 
     try:
         # 1. Leer el archivo original

@@ -14,6 +14,11 @@ landing:
     flights: flights.csv
     airlines: airlines.csv
     airports: airports.csv
+    airport_codes: master_coordinate.csv
+
+airport_codes:
+  start_date: "2015-10-01"
+  end_date: "2015-12-31"
 
 period:
   start_date: "2015-01-01"

@@ -64,3 +64,23 @@ def test_mismo_vuelo_distinto_destino_no_se_elimina(spark):
     # Caso real: AA 803 desde STT el 29/08/2015 a CLT y a SJU
     df = spark.createDataFrame([flight("1435", "1827", dest="CLT"), flight("1435", "1500", dest="SJU")], SCHEMA)
     assert clean_flights(df).select("flight_id").distinct().count() == 2
+
+def test_normalizacion_aeropuertos(spark):
+    raw = spark.createDataFrame(
+        [flight("1435", "1800", dest="12478")],
+        SCHEMA
+    )
+
+    raw = raw.withColumn("ORIGIN_AIRPORT", F.lit("10397"))
+
+    mapping = {
+        "10397": "ATL",
+        "12478": "JFK"
+    }
+
+    row = clean_flights(raw, mapping).first()
+
+    assert row.origin_airport == "ATL"
+    assert row.dest_airport == "JFK"
+    assert row.origin_airport_raw == "10397"
+    assert row.dest_airport_raw == "12478"
