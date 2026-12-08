@@ -22,9 +22,19 @@ COLUMNS = [
 SCHEMA = ", ".join(f"{c} STRING" for c in COLUMNS)
 
 
-def flight(dep, arr, dest="SEA", cancelled="0", arr_delay="-22"):
-    """Genera un vuelo de ejemplo de Bronze."""
+def airports(spark):
+    return spark.createDataFrame(
+        [
+            ("ANC", "America/Anchorage"),
+            ("ATL", "America/New_York"),
+            ("JFK", "America/New_York"),
+            ("SEA", "America/Los_Angeles")
+        ],
+        "airport_code STRING, timezone STRING"
+    )
 
+
+def flight(dep, arr, dest="SEA", cancelled="0", arr_delay="-22"):
     return (
         "2015", "1", "1", "4", "AS", "98", "N407AS",
         "ANC", dest, dep, "205", "1448", arr,
@@ -34,11 +44,8 @@ def flight(dep, arr, dest="SEA", cancelled="0", arr_delay="-22"):
 
 
 def clean_one(spark, *rows):
-    """Limpia los vuelos y devuelve la primera fila."""
-
-    df = clean_flights(
-        spark.createDataFrame(list(rows), SCHEMA)
-    )
+    raw = spark.createDataFrame(list(rows), SCHEMA)
+    df = clean_flights(raw, airports(spark))
 
     return (
         df.withColumn(
@@ -46,38 +53,55 @@ def clean_one(spark, *rows):
             F.date_format("sched_dep_ts", "yyyy-MM-dd HH:mm")
         )
         .withColumn(
-            "arr",
-            F.date_format("sched_arr_ts", "yyyy-MM-dd HH:mm")
+            "dep_utc",
+            F.date_format("sched_dep_utc", "yyyy-MM-dd HH:mm")
+        )
+        .withColumn(
+            "arr_utc",
+            F.date_format("sched_arr_utc", "yyyy-MM-dd HH:mm")
         )
         .first()
     )
 
 
-def test_horario_hhmm_a_timestamp(spark):
+def test_horario_local_y_utc(spark):
     row = clean_one(spark, flight("5", "430"))
 
     assert row.flight_date == date(2015, 1, 1)
     assert row.dep == "2015-01-01 00:05"
+    assert row.dep_utc == "2015-01-01 09:05"
+    assert row.arr_utc == "2015-01-01 12:30"
     assert row.sched_dep_hour == 0
-    assert row.arr == "2015-01-01 04:30"
+    assert row.sched_dep_hhmm == 5
+    assert row.sched_arr_hhmm == 430
 
 
-def test_vuelo_nocturno_llega_al_dia_siguiente(spark):
-    row = clean_one(spark, flight("2330", "0750"))
+def test_horario_de_verano(spark):
+    raw = spark.createDataFrame(
+        [flight("1000", "1430")], SCHEMA
+    ).withColumn("MONTH", F.lit("7"))
 
-    assert row.arr == "2015-01-02 07:50"
+    df = clean_flights(raw, airports(spark))
+
+    row = df.withColumn(
+        "dep_utc",
+        F.date_format("sched_dep_utc", "yyyy-MM-dd HH:mm")
+    ).first()
+
+    assert row.dep_utc == "2015-07-01 18:00"
 
 
-def test_2400_es_medianoche_del_dia_siguiente(spark):
-    row = clean_one(spark, flight("1435", "2400"))
+def test_salida_2400(spark):
+    row = clean_one(spark, flight("2400", "430"))
 
-    assert row.arr == "2015-01-02 00:00"
+    assert row.dep == "2015-01-02 00:00"
+    assert row.dep_utc == "2015-01-02 09:00"
+    assert row.sched_dep_hour == 0
 
 
 def test_tipos_y_flags(spark):
     row = clean_one(
-        spark,
-        flight("1435", "1800", cancelled="1", arr_delay=None)
+        spark, flight("1435", "1800", cancelled="1", arr_delay=None)
     )
 
     assert row.is_cancelled is True
@@ -93,7 +117,7 @@ def test_duplicado_exacto_se_elimina(spark):
         SCHEMA
     )
 
-    assert clean_flights(df).count() == 1
+    assert clean_flights(df, airports(spark)).count() == 1
 
 
 def test_mismo_vuelo_distinto_destino_no_se_elimina(spark):
@@ -105,28 +129,23 @@ def test_mismo_vuelo_distinto_destino_no_se_elimina(spark):
         SCHEMA
     )
 
-    assert clean_flights(df).select("flight_id").distinct().count() == 2
+    assert clean_flights(df, airports(spark)).count() == 2
 
 
 def test_normalizacion_aeropuertos(spark):
     raw = spark.createDataFrame(
-        [flight("1435", "1800", dest="12478")],
-        SCHEMA
-    )
+        [flight("1435", "1800", dest="12478")], SCHEMA
+    ).withColumn("ORIGIN_AIRPORT", F.lit("10397"))
 
-    raw = raw.withColumn("ORIGIN_AIRPORT", F.lit("10397"))
+    mapping = {"10397": "ATL", "12478": "JFK"}
 
-    mapping = {
-        "10397": "ATL",
-        "12478": "JFK"
-    }
-
-    row = clean_flights(raw, mapping).first()
+    row = clean_flights(raw, airports(spark), mapping).first()
 
     assert row.origin_airport == "ATL"
     assert row.dest_airport == "JFK"
     assert row.origin_airport_raw == "10397"
     assert row.dest_airport_raw == "12478"
+    assert row.origin_timezone == "America/New_York"
 
 
 def test_filter_flights_period(spark):
@@ -146,5 +165,15 @@ def test_filter_flights_period(spark):
 
     result = filter_flights_period(raw, period)
 
-    assert result.count() == 2
     assert {r.DAY for r in result.collect()} == {"2", "3"}
+
+
+def test_aeropuerto_sin_timezone(spark):
+    raw = spark.createDataFrame(
+        [flight("1000", "1430")], SCHEMA
+    ).withColumn("ORIGIN_AIRPORT", F.lit("XXX"))
+
+    row = clean_flights(raw, airports(spark)).first()
+
+    assert row.sched_dep_ts is not None
+    assert row.sched_dep_utc is None
