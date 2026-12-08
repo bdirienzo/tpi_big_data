@@ -1,4 +1,4 @@
-# TPI Vuelos Domésticos – Procesamiento de Big Data
+# TPI Vuelos Domésticos - Procesamiento de Big Data
 
 Pipeline Medallion en Azure Databricks que integra los vuelos domésticos de EE.UU. de 2015 (Kaggle) con clima horario (Open-Meteo) y publica dos productos Gold: un modelo estrella para analítica de puntualidad y una tabla de entrenamiento para predecir retrasos de 15 minutos o más.
 
@@ -48,6 +48,7 @@ src/vuelos/gold/          Modelo estrella y tabla de ML
 notebooks/                Puntos de entrada delgados que ejecuta el Job (una carpeta por capa)
 notebooks/setup/          Setup de Unity Catalog parametrizado (lee conf/settings.yaml)
 sql/                      Consultas analíticas sobre Gold
+resources/job_vuelos.yml  Definición del Job exportada desde Databricks (YAML)
 tests/                    Pruebas de la lógica de transformación
 ```
 
@@ -58,14 +59,42 @@ tests/                    Pruebas de la lógica de transformación
 3. En Databricks, crear la storage credential `cred_tpi_vuelos` con el ID del Access Connector (Catálogo → Datos externos → Credenciales).
 4. Crear el grupo `tpi-vuelos-equipo` (Configuración → Identidad y acceso → Grupos) y agregar a los integrantes. Completar los nombres en la sección `unity_catalog` de `conf/settings.yaml`.
 5. Ejecutar el notebook `notebooks/setup/s0_setup_unity_catalog`: crea la external location, el catálogo, los esquemas, el volumen y los permisos a partir de la configuración. Es idempotente (`IF NOT EXISTS`) y acepta el parámetro `catalog` para crear otro entorno.
-6. Descargar el dataset *2015 Flight Delays and Cancellations* de Kaggle y subir los 3 CSV a `vuelos/landing/`.
+6. Descargar el dataset *2015 Flight Delays and Cancellations* de Kaggle y subir los 3 CSV a `vuelos/landing/`, junto con `master_coordinate.csv` (códigos de aeropuertos del BTS).
 7. Conectar este repositorio al workspace como Git folder.
+8. Crear el Job a partir de `resources/job_vuelos.yml` y asignarle como run-as el service principal `sp-tpi-vuelos-job`.
 
 ## Cómo ejecutar
 
-_En construcción: se completa cuando el Job esté definido._
+El pipeline completo corre con el Job `job_tpi_vuelos` (definición en `resources/job_vuelos.yml`). Toma el código directo de la rama `main` de este repositorio y usa cómputo serverless.
 
-Parámetros previstos del Job: `catalog`, `start_date`, `end_date`. Si no se completan, se usan los valores de `conf/settings.yaml`.
+**Parámetros del Job**
+
+| Parámetro | Valor por defecto | Uso |
+|---|---|---|
+| `catalog` | `tpi_vuelos_dev` | Catálogo de Unity Catalog donde se escriben las tablas |
+| `start_date` | `2015-01-01` | Inicio del período a procesar |
+| `end_date` | `2015-12-31` | Fin del período a procesar |
+| `batch_id` | `{{job.run_id}}` | Identificador de la corrida, se guarda en la columna `_batch_id` |
+
+**Orden de las tareas**
+
+- Bronze: `b1a_bronze_csv` y `b1c_bronze_holidays` en paralelo; `b1b_bronze_weather` después de `b1a`.
+- Silver: `s2b` y `s2a` (vuelos) después de `b1a`, `s2c` después de `b1b`, `s2d` después de `b1c`. `s2e_silver_quality` corre los controles de calidad y frena el pipeline si falla un control crítico.
+- Gold A: `g3a_gold_dimensions` → `g3b_gold_fact_flights` → `g3c_gold_star_schema_queries`.
+- Gold B: `g3d_gold_ml_training`, en paralelo con Gold A.
+
+**Ejecución**
+
+- Manual: en Databricks, Trabajos y canalizaciones → `job_tpi_vuelos` → Ejecutar ahora (o Ejecutar ahora con parámetros distintos).
+- Programada: trigger diario a las 03:00 (America/Cordoba), pausado en desarrollo para no generar costos.
+- Corre como el service principal `sp-tpi-vuelos-job`, no como un usuario.
+- Una corrida completa tarda unos 23 minutos.
+
+**Reintentos y fallos**
+
+- Las tareas que llaman a APIs externas (clima y feriados) tienen 3 reintentos; el resto 1; la de calidad 0, porque un fallo de calidad no se arregla reintentando.
+- Cada tarea tiene timeout (10 a 30 minutos).
+- Si falla una tarea, se avisa por mail a los 4 integrantes. Una vez corregido el problema, se usa **Reparar ejecución** para volver a correr solo la tarea fallida y las que dependen de ella, sin repetir lo que ya salió bien.
 
 ## Decisiones
 
