@@ -43,6 +43,19 @@ holidays:
 ml:
   delay_threshold_minutes: 15
 
+gold:
+  unknown:
+    code: UNK
+    label: Unknown
+    weather_key: -1
+  weather_categories:
+    precipitation_mm:
+      bins: [0.0, 1.0, 4.0]
+      labels: [No rain, Light, Moderate, Heavy]
+    wind_speed_kmh:
+      bins: [20.0, 40.0]
+      labels: [Calm, Moderate, Strong]
+
 unity_catalog:
   storage_account: sttpivuelos
   container: vuelos
