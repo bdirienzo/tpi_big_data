@@ -14,7 +14,9 @@ def clean_airlines(airlines_raw):
     )
 
 
-def clean_airports(airports_raw):
+def clean_airports(airports_raw, timezone_overrides=None):
+    timezone_overrides = timezone_overrides or {}
+
     airports = (
         airports_raw.select(
             F.trim("IATA_CODE").alias("airport_code"),
@@ -40,6 +42,10 @@ def clean_airports(airports_raw):
                 lng=row.longitude
             )
 
+        # Zona horaria de respaldo si faltan coordenadas
+        if timezone is None:
+            timezone = timezone_overrides.get(row.airport_code)
+
         rows.append((row.airport_code, timezone))
 
     timezones = airports.sparkSession.createDataFrame(
@@ -55,7 +61,8 @@ def build_silver_reference(spark, settings, batch_id):
     )
 
     airports = clean_airports(
-        spark.table(table_name(settings, "bronze", "airports_raw"))
+        spark.table(table_name(settings, "bronze", "airports_raw")),
+        settings.get("timezone_overrides", {})
     )
 
     summary = {"batch_id": batch_id}

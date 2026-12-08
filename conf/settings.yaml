@@ -20,6 +20,11 @@ airport_codes:
   start_date: "2015-10-01"
   end_date: "2015-12-31"
 
+timezone_overrides:
+  ECP: America/Chicago
+  PBG: America/New_York
+  UST: America/New_York
+  
 period:
   start_date: "2015-01-01"
   end_date: "2015-12-31"
