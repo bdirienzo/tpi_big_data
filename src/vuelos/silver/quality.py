@@ -4,68 +4,120 @@ from vuelos.common.config import table_name
 
 
 def quality_checks(flights, airlines, airports, weather, expected_airports):
+    completed = ~F.col("is_cancelled") & ~F.col("is_diverted")
 
-    n_flights = flights.count()
-    n_weather = weather.count()
-    n_airports = airports.count()
+    # Controles sobre vuelos en una sola agregación
+    f = flights.agg(
+        F.count("*").alias("total"),
+        F.countDistinct("flight_id").alias("unique_ids"),
+        F.count(F.when(
+            F.col("flight_date").isNull() |
+            F.col("sched_dep_ts").isNull(), 1
+        )).alias("missing_date"),
+        F.count(F.when(
+            F.col("sched_dep_utc").isNull(), 1
+        )).alias("missing_utc"),
+        F.count(F.when(completed, 1)).alias("completed"),
+        F.count(F.when(
+            completed & F.col("arr_delay").isNull(), 1
+        )).alias("missing_delay")
+    ).first()
 
-    completed = flights.filter(
-        ~F.col("is_cancelled") & ~F.col("is_diverted")
-    )
+    # Controles de tablas de referencia
+    a = airlines.agg(
+        F.count("*").alias("total"),
+        F.countDistinct("airline_code").alias("unique_ids")
+    ).first()
 
-    weather_airports = weather.select("airport_code").distinct().count()
+    ap = airports.agg(
+        F.count("*").alias("total"),
+        F.countDistinct("airport_code").alias("unique_ids")
+    ).first()
+
+    # Controles sobre clima
+    w = weather.agg(
+        F.count("*").alias("total"),
+        F.countDistinct(
+            F.struct("airport_code", "weather_utc")
+        ).alias("unique_hours"),
+        F.countDistinct("airport_code").alias("airports"),
+        F.count(F.when(
+            F.col("weather_utc").isNull(), 1
+        )).alias("missing_utc"),
+        F.count(F.when(
+            F.col("airport_code").isNull(), 1
+        )).alias("missing_airport")
+    ).first()
+
+    # Integridad de referencias
+    unknown_airlines = flights.join(
+        airlines.select("airline_code"),
+        "airline_code", "left_anti"
+    ).count()
+
+    unknown_origins = flights.join(
+        airports.select(
+            F.col("airport_code").alias("origin_airport")
+        ),
+        "origin_airport", "left_anti"
+    ).count()
 
     return [
+        ("flights", "flights_no_vacia",
+         int(f.total == 0), 1, True),
+
         ("flights", "flight_id_unico",
-         n_flights - flights.select("flight_id").distinct().count(),
-         n_flights, True),
+         f.total - f.unique_ids, f.total, True),
 
         ("flights", "fecha_y_hora_no_nulas",
-         flights.filter(
-             F.col("flight_date").isNull() |
-             F.col("sched_dep_ts").isNull()
-         ).count(), n_flights, True),
+         f.missing_date, f.total, True),
 
         ("flights", "salida_utc_no_nula",
-         flights.filter(F.col("sched_dep_utc").isNull()).count(),
-         n_flights, False),
+         f.missing_utc, f.total, False),
 
         ("flights", "aerolinea_existe",
-         flights.join(airlines, "airline_code", "left_anti").count(),
-         n_flights, True),
+         unknown_airlines, f.total, True),
 
         ("flights", "origen_existe_en_airports",
-         flights.join(
-             airports.withColumnRenamed("airport_code", "origin_airport"),
-             "origin_airport", "left_anti"
-         ).count(), n_flights, False),
+         unknown_origins, f.total, False),
 
         ("flights", "arr_delay_en_vuelos_completados",
-         completed.filter(F.col("arr_delay").isNull()).count(),
-         completed.count(), False),
+         f.missing_delay, f.completed, False),
+
+        ("airlines", "airlines_no_vacia",
+         int(a.total == 0), 1, True),
+
+        ("airlines", "airline_code_unico",
+         a.total - a.unique_ids, a.total, True),
+
+        ("airports", "airports_no_vacia",
+         int(ap.total == 0), 1, True),
 
         ("airports", "airport_code_unico",
-         n_airports - airports.select("airport_code").distinct().count(),
-         n_airports, True),
+         ap.total - ap.unique_ids, ap.total, True),
+
+        ("weather_hourly", "weather_no_vacia",
+         int(w.total == 0), 1, True),
 
         ("weather_hourly", "sin_horas_duplicadas",
-         n_weather - weather.select(
-             "airport_code", "weather_utc"
-         ).distinct().count(), n_weather, True),
+         w.total - w.unique_hours, w.total, True),
 
         ("weather_hourly", "hora_utc_no_nula",
-         weather.filter(F.col("weather_utc").isNull()).count(),
-         n_weather, True),
+         w.missing_utc, w.total, True),
+
+        ("weather_hourly", "airport_code_no_nulo",
+         w.missing_airport, w.total, True),
 
         ("weather_hourly", "aeropuertos_con_clima",
-         max(expected_airports - weather_airports, 0),
+         max(expected_airports - w.airports, 0),
          expected_airports, True)
     ]
 
 
 def build_silver_quality(spark, settings, batch_id):
-
-    read = lambda name: spark.table(table_name(settings, "silver", name))
+    read = lambda name: spark.table(
+        table_name(settings, "silver", name)
+    )
 
     checks = quality_checks(
         read("flights"),

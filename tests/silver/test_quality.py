@@ -5,7 +5,9 @@ def results(
     spark,
     flight_ids=("a", "b"),
     origins=("ATL", "ATL"),
-    weather_hours=(1, 2)
+    weather_hours=(1, 2),
+    airline_codes=("AA",),
+    airport_codes=("ATL",)
 ):
     flights = spark.createDataFrame(
         [
@@ -26,18 +28,18 @@ def results(
     )
 
     airlines = spark.createDataFrame(
-        [("AA", "American")],
+        [(code, "American") for code in airline_codes],
         "airline_code STRING, airline_name STRING"
     )
 
     airports = spark.createDataFrame(
-        [("ATL",)],
+        [(code,) for code in airport_codes],
         "airport_code STRING"
     )
 
     weather = spark.createDataFrame(
         [
-            ("ATL", f"2015-01-01 {h:02d}:00")
+            ( "ATL", f"2015-01-01 {h:02d}:00" )
             for h in weather_hours
         ],
         "airport_code STRING, weather_utc STRING"
@@ -52,12 +54,21 @@ def results(
 
 
 def test_datos_correctos_pasan_todos_los_controles(spark):
-    assert all(failed == 0 for failed in results(spark).values())
+    assert all(
+        failed == 0
+        for failed in results(spark).values()
+    )
 
 
 def test_detecta_flight_id_repetido(spark):
     assert results(
         spark, flight_ids=("a", "a")
+    )["flight_id_unico"] == 1
+
+
+def test_detecta_flight_id_nulo(spark):
+    assert results(
+        spark, flight_ids=("a", None)
     )["flight_id_unico"] == 1
 
 
@@ -71,3 +82,40 @@ def test_detecta_horas_de_clima_duplicadas(spark):
     assert results(
         spark, weather_hours=(1, 1)
     )["sin_horas_duplicadas"] == 1
+
+
+def test_detecta_tabla_vuelos_vacia(spark):
+    assert results(
+        spark, flight_ids=()
+    )["flights_no_vacia"] == 1
+
+
+def test_detecta_tabla_clima_vacia(spark):
+    checks = results(spark, weather_hours=())
+
+    assert checks["weather_no_vacia"] == 1
+    assert checks["aeropuertos_con_clima"] == 1
+
+
+def test_detecta_aerolineas_duplicadas(spark):
+    assert results(
+        spark, airline_codes=("AA", "AA")
+    )["airline_code_unico"] == 1
+
+
+def test_detecta_aeropuertos_duplicados(spark):
+    assert results(
+        spark, airport_codes=("ATL", "ATL")
+    )["airport_code_unico"] == 1
+
+
+def test_detecta_aerolineas_vacias(spark):
+    assert results(
+        spark, airline_codes=()
+    )["airlines_no_vacia"] == 1
+
+
+def test_detecta_aeropuertos_vacios(spark):
+    assert results(
+        spark, airport_codes=()
+    )["airports_no_vacia"] == 1
