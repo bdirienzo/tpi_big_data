@@ -26,6 +26,7 @@ def to_int(column):
 
 def hhmm_to_minutes(column):
     """Convierte un horario HHMM a minutos desde medianoche."""
+
     hhmm = F.lpad(F.trim(F.col(column)), 4, "0")
 
     return (
@@ -34,8 +35,17 @@ def hhmm_to_minutes(column):
     )
 
 
+def filter_flights_period(raw, period):
+    """Selecciona los vuelos del período solicitado."""
+
+    return raw.filter(
+        F.expr("make_date(int(YEAR), int(MONTH), int(DAY))")
+        .between(period["start_date"], period["end_date"])
+    )
+
+
 def clean_flights(flights_raw, mapping=None):
-    """Vuelos de Bronze a Silver."""
+    """Transforma los vuelos de Bronze a Silver."""
 
     # Conservar los códigos originales
     flights_raw = (
@@ -132,11 +142,16 @@ def clean_flights(flights_raw, mapping=None):
 
 
 def build_silver_flights(spark, settings, batch_id):
-    """Lee los vuelos de Bronze, los limpia y guarda en Silver."""
+    """Procesa y guarda los vuelos del período solicitado."""
+
+    spark.conf.set("spark.sql.session.timeZone", "UTC")
 
     raw = spark.table(
         table_name(settings, "bronze", "flights_raw")
     )
+
+    # Filtrar antes de transformar
+    raw = filter_flights_period(raw, settings["period"])
 
     codes = spark.table(
         table_name(settings, "bronze", "airport_codes_raw")
@@ -150,9 +165,10 @@ def build_silver_flights(spark, settings, batch_id):
 
     target = table_name(settings, "silver", "flights")
 
+    flights = clean_flights(raw, mapping)
+
     (
-        clean_flights(raw, mapping)
-        .write.format("delta")
+        flights.write.format("delta")
         .mode("overwrite")
         .option("overwriteSchema", "true")
         .saveAsTable(target)
