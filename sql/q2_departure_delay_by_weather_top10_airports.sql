@@ -21,4 +21,5 @@ JOIN dim_weather w ON f.weather_key = w.weather_key
 WHERE w.weather_key <> -1
   AND f.dep_delay IS NOT NULL
 GROUP BY ap.airport_code, ap.city, w.precipitation_category, w.precipitation_rank, w.wind_category, w.wind_rank
+HAVING COUNT(f.dep_delay) >= 30
 ORDER BY ap.airport_code, w.precipitation_rank, w.wind_rank
