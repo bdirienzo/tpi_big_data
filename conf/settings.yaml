@@ -47,6 +47,9 @@ holidays:
 
 ml:
   delay_threshold_minutes: 15
+  history_days: 30
+  train_end: "2015-08-31"
+  validation_end: "2015-10-31"
 
 gold:
   unknown:
