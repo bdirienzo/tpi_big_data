@@ -172,6 +172,8 @@ resources:
           default: 2015-12-31
         - name: batch_id
           default: "{{job.run_id}}"
+        - name: force_fail
+          default: "false"
       run_as:
         service_principal_name: 2faa3f7d-4460-4f38-9a2f-0dbbfa5c6394
       environments:
