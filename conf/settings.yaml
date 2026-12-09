@@ -68,15 +68,3 @@ gold:
     wind_speed_kmh:
       bins: [20.0, 40.0]
       labels: [Calm, Moderate, Strong]
-
-unity_catalog:
-  storage_account: sttpivuelos
-  container: vuelos
-  storage_credential: cred_tpi_vuelos     # se crea desde la UI (Catálogo > Datos externos > Credenciales)
-  external_location: ext_tpi_vuelos
-  catalog_folder: catalog                 # carpeta de las tablas administradas dentro del contenedor
-  landing_folder: landing                 # carpeta donde se suben los CSV de Kaggle
-  team_principals:                        # grupo del equipo: todos los permisos
-    - tpi-vuelos-equipo
-  job_principal: 2faa3f7d-4460-4f38-9a2f-0dbbfa5c6394   # application id del service principal sp-tpi-vuelos-job
-  reader_principals: []                   # cátedra: lectura de gold (completar cuando pasen el usuario o grupo)
