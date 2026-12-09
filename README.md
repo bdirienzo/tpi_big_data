@@ -11,8 +11,11 @@ Kaggle CSV  ──┐        tal cual llegan +       validados, tipados,        
 (flights,     ├──────► metadatos de carga ───► claves y granularidad ───► ml_flight_delay_training
 airlines,     │        (_source, _ingested_at, conformadas
 airports)     │        _batch_id) + rechazos
-Open-Meteo ───┘
-API REST
+BTS CSV ──────┤
+Open-Meteo ───┤
+(API REST)    │
+Nager.Date ───┘
+(API REST)
 ```
 
 Todo el código corre desde este repositorio, conectado al workspace como Git folder, y se orquesta con un Job de Lakeflow Jobs.
@@ -107,4 +110,6 @@ El pipeline completo corre con el Job `job_tpi_vuelos` (definición en `resource
 ## Fuentes y atribución
 
 - *2015 Flight Delays and Cancellations*, Kaggle (licencia CC0).
+- Bureau of Transportation Statistics (BTS), U.S. Department of Transportation: tabla de códigos de aeropuertos (`master_coordinate.csv`), usada para traducir los códigos numéricos de aeropuerto de octubre de 2015.
 - Zippenfenig, P. (2023). *Open-Meteo.com Weather API*. Datos de reanálisis ERA5 del Copernicus Climate Change Service.
+- Nager.Date, API pública de feriados (date.nager.at): feriados federales de EE.UU. de 2015.
