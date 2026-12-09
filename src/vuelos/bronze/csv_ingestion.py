@@ -63,6 +63,5 @@ def ingest_csv(spark, settings, file_key, batch_id):
     return {
         "table": target,
         "rows_loaded": spark.table(target).count(),
-        "rows_rejected": 0,
         "batch_id": batch_id
     }
