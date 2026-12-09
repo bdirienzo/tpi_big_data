@@ -43,13 +43,13 @@ En Unity Catalog:
 ## Estructura del repositorio
 
 ```
-conf/settings.yaml        Configuración (catálogo, fechas, aeropuertos, variables de clima, Unity Catalog)
-src/vuelos/common/        Lógica compartida: configuración, auditoría, setup de Unity Catalog y llamadas a APIs
+conf/settings.yaml        Configuración (catálogo, fechas, aeropuertos, variables de clima)
+src/vuelos/common/        Lógica compartida: configuración, auditoría, errores, códigos de aeropuertos y llamadas a APIs
 src/vuelos/bronze/        Ingesta
 src/vuelos/silver/        Limpieza y conformado
 src/vuelos/gold/          Modelo estrella y tabla de ML
 notebooks/                Puntos de entrada delgados que ejecuta el Job (una carpeta por capa)
-notebooks/setup/          Setup de Unity Catalog parametrizado (lee conf/settings.yaml)
+scripts/query_gold.py     Consulta externa a Gold con el SQL Warehouse (se corre desde una compu)
 sql/                      Consultas analíticas sobre Gold
 resources/job_vuelos.yml  Definición del Job exportada desde Databricks (YAML)
 tests/                    Pruebas de la lógica de transformación
@@ -60,8 +60,8 @@ tests/                    Pruebas de la lógica de transformación
 1. Crear en Azure, en el mismo Resource Group y región: el Storage Account con espacio de nombres jerárquico, el contenedor `vuelos`, el Access Connector y el workspace de Databricks (Premium).
 2. Asignar al Access Connector el rol **Storage Blob Data Contributor** sobre el Storage Account.
 3. En Databricks, crear la storage credential `cred_tpi_vuelos` con el ID del Access Connector (Catálogo → Datos externos → Credenciales).
-4. Crear el grupo `tpi-vuelos-equipo` (Configuración → Identidad y acceso → Grupos) y agregar a los integrantes. Completar los nombres en la sección `unity_catalog` de `conf/settings.yaml`.
-5. Ejecutar el notebook `notebooks/setup/s0_setup_unity_catalog`: crea la external location, el catálogo, los esquemas, el volumen y los permisos a partir de la configuración. Es idempotente (`IF NOT EXISTS`) y acepta el parámetro `catalog` para crear otro entorno.
+4. Crear el grupo `tpi-vuelos-equipo` (Configuración → Identidad y acceso → Grupos) y agregar a los integrantes.
+5. Desde la interfaz de Databricks, crear la external location `ext_tpi_vuelos` (apuntando a `abfss://vuelos@sttpivuelos.dfs.core.windows.net/`), el catálogo `tpi_vuelos_dev` con managed location en la carpeta `catalog/`, los esquemas `bronze`, `silver` y `gold`, y el volumen externo `bronze.landing` (carpeta `landing/`). Dar permisos al grupo `tpi-vuelos-equipo` y al service principal `sp-tpi-vuelos-job`.
 6. Descargar el dataset *2015 Flight Delays and Cancellations* de Kaggle y subir los 3 CSV a `vuelos/landing/`, junto con `master_coordinate.csv` (códigos de aeropuertos del BTS).
 7. Conectar este repositorio al workspace como Git folder.
 8. Crear el Job a partir de `resources/job_vuelos.yml` y asignarle como run-as el service principal `sp-tpi-vuelos-job`.
@@ -77,7 +77,7 @@ El pipeline completo corre con el Job `job_tpi_vuelos` (definición en `resource
 | `catalog` | `tpi_vuelos_dev` | Catálogo de Unity Catalog donde se escriben las tablas |
 | `start_date` | `2015-01-01` | Inicio del período a procesar |
 | `end_date` | `2015-12-31` | Fin del período a procesar |
-| `batch_id` | `{{job.run_id}}` | Identificador de la corrida, se guarda en la columna `_batch_id` |
+| `force_fail` | `false` | Si vale `true`, la tarea `g3a_gold_dimensions` falla a propósito, para probar el repair run |
 
 **Orden de las tareas**
 
@@ -98,6 +98,7 @@ El pipeline completo corre con el Job `job_tpi_vuelos` (definición en `resource
 - Las tareas que llaman a APIs externas (clima y feriados) tienen 3 reintentos; el resto 1; la de calidad 0, porque un fallo de calidad no se arregla reintentando.
 - Cada tarea tiene timeout (10 a 30 minutos).
 - Si falla una tarea, se avisa por mail a los 4 integrantes. Una vez corregido el problema, se usa **Reparar ejecución** para volver a correr solo la tarea fallida y las que dependen de ella, sin repetir lo que ya salió bien.
+- Para probar el repair run sin tocar el código: correr el Job con `force_fail = true` (falla `g3a_gold_dimensions`) y después **Reparar ejecución** cambiando el parámetro a `false`.
 
 ## Decisiones
 
@@ -105,7 +106,7 @@ El pipeline completo corre con el Job `job_tpi_vuelos` (definición en `resource
 - **Un solo contenedor (`vuelos`)** con carpetas por uso, y una sola external location: más simple de gobernar que un contenedor por capa.
 - **Sin eventos de archivo** en la external location: la ingesta es batch y se dispara desde el Job, así que no hace falta detectar archivos nuevos automáticamente.
 - **Hash SHA-256** para la detección de duplicados y cambios: menor riesgo de colisión que MD5.
-- **Setup parametrizado:** los nombres de Unity Catalog salen de `conf/settings.yaml` y no del código. Los permisos se dan a un grupo y no a usuarios individuales, así sumar o sacar a alguien no requiere cambiar el código.
+- **Unity Catalog configurado a mano:** la external location, el catálogo, los esquemas, el volumen y los permisos se crearon una vez desde la interfaz. Los permisos se dan a un grupo y no a usuarios individuales, así sumar o sacar a alguien no requiere cambiar nada.
 
 ## Fuentes y atribución
 
