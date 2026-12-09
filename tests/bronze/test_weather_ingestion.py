@@ -1,7 +1,7 @@
 import pytest
 
 from vuelos.bronze.weather_ingestion import (
-    select_top_airports, estimate_api_cost, fetch_weather, pending_airports
+    select_top_airports, estimate_api_cost, fetch_weather
 )
 from vuelos.common.api_requests import FetchResult
 from vuelos.common.config import load_settings
@@ -43,30 +43,6 @@ def test_fetch_weather():
     assert len(results) == 1
     assert len(errors) == 1
     assert results[0]["airport_code"] == "ATL"
-
-
-def test_pending_airports_same_batch_and_period(spark):
-    period = {"start_date": "2015-01-01", "end_date": "2015-12-31"}
-    airports = [{"airport_code": code} for code in ["ATL", "JFK", "LAX", "ORD"]]
-    target = "test_weather_recovery"
-    spark.createDataFrame([
-        ("ATL", "2015-01-01", "2015-12-31", "batch1"),
-        ("JFK", "2015-01-01", "2015-12-31", "old_batch"),
-        ("LAX", "2015-01-01", "2015-01-31", "batch1")
-    ], "airport_code STRING, start_date STRING, end_date STRING, _batch_id STRING").createOrReplaceTempView(target)
-
-    try:
-        pending = pending_airports(spark, target, airports, period, "batch1")
-        assert [row["airport_code"] for row in pending] == ["JFK", "LAX", "ORD"]
-        assert pending_airports(spark, target, airports, period, "new_batch") == airports
-    finally:
-        spark.catalog.dropTempView(target)
-
-
-def test_pending_airports_first_run(spark):
-    airports = [{"airport_code": "ATL"}]
-    period = {"start_date": "2015-01-01", "end_date": "2015-12-31"}
-    assert pending_airports(spark, "test_weather_nonexistent", airports, period, "batch1") == airports
 
 
 def test_missing_coordinates():

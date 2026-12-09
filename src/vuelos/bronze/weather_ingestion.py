@@ -36,24 +36,6 @@ def estimate_api_cost(n_airports, start_date, end_date, n_variables):
     return n_airports * max(1, (days / 14) * (n_variables / 10))
 
 
-def pending_airports(spark, target, airports, period, batch_id):
-    """En una reparación, recupera solo los aeropuertos pendientes del mismo lote."""
-    if not spark.catalog.tableExists(target):
-        return airports
-
-    loaded = (
-        spark.table(target)
-        .filter(
-            (F.col("start_date") == period["start_date"]) &
-            (F.col("end_date") == period["end_date"]) &
-            (F.col("_batch_id") == batch_id)
-        )
-        .select("airport_code").distinct().collect()
-    )
-    loaded_codes = {row.airport_code for row in loaded}
-    return [airport for airport in airports if airport["airport_code"] not in loaded_codes]
-
-
 def fetch_weather(airports, settings, fetch=fetch_with_retries, sleep=time.sleep):
     """Llama a la API por cada aeropuerto y separa respuestas exitosas y errores."""
     weather, period = settings["weather"], settings["period"]
@@ -88,7 +70,7 @@ def fetch_weather(airports, settings, fetch=fetch_with_retries, sleep=time.sleep
 
 
 def ingest_weather(spark, settings, batch_id):
-    """Ingesta del clima en Bronze, con recuperación de cargas parciales."""
+    """Ingesta del clima en Bronze."""
     target = table_name(settings, "bronze", "weather_raw")
     source = settings["weather"]["api_url"]
     period = settings["period"]
@@ -106,17 +88,14 @@ def ingest_weather(spark, settings, batch_id):
     if not top_airports:
         raise RuntimeError("No hay aeropuertos para consultar")
 
-    pending = pending_airports(spark, target, top_airports, period, batch_id)
-    reused = len(top_airports) - len(pending)
     cost = estimate_api_cost(
-        len(pending), period["start_date"], period["end_date"],
+        len(top_airports), period["start_date"], period["end_date"],
         len(settings["weather"]["hourly_variables"])
     )
 
-    print(f"Aeropuertos reutilizados del lote: {reused}")
     print(f"Consumo estimado de la API: {cost:.1f} de 10.000 llamadas diarias")
 
-    results, errors = fetch_weather(pending, settings)
+    results, errors = fetch_weather(top_airports, settings)
 
     if results:
         schema = "airport_code STRING, start_date STRING, end_date STRING, response_json STRING"
@@ -144,13 +123,12 @@ def ingest_weather(spark, settings, batch_id):
     if errors:
         raise RuntimeError(f"Falló la ingesta de {len(errors)} aeropuertos")
 
-    if reused + len(results) != len(top_airports):
+    if len(results) != len(top_airports):
         raise RuntimeError("La ingesta meteorológica quedó incompleta")
 
     return {
-        "airports_loaded": reused + len(results),
-        "airports_fetched": len(results),
-        "airports_reused": reused,
+        "airports_loaded": len(results),
         "estimated_api_cost": round(cost, 1),
         "batch_id": batch_id
     }
+
