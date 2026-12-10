@@ -15,7 +15,7 @@ def read_csv_as_strings(spark, path):
 
 
 def ingest_csv(spark, settings, file_key, batch_id):
-    """Ingesta un CSV de Kaggle en la capa Bronze."""
+    """Ingesta un archivo CSV en la capa Bronze."""
 
     path = landing_path(settings, file_key)
     target = table_name(settings, "bronze", f"{file_key}_raw")

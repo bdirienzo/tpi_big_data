@@ -46,17 +46,8 @@ def apply_overrides(settings, overrides):
 
 
 def get_job_params(dbutils, names):
-    """
-    Lee los parámetros del Job (widgets) que existan.
-    Recibe dbutils como argumento para que este módulo se pueda probar sin Databricks.
-    """
-    params = {}
-    for name in names:
-        try:
-            params[name] = dbutils.widgets.get(name)
-        except Exception:
-            params[name] = None
-    return params
+    """Lee los parámetros del Job."""
+    return {name: dbutils.widgets.get(name) for name in names}
 
 
 def table_name(settings, layer, table):

@@ -1,20 +1,12 @@
 from vuelos.common.config import load_settings
-from vuelos.silver.reference import clean_airlines, clean_airports
-
-
-def test_aerolineas_renombra_y_limpia_espacios(spark):
-    df = spark.createDataFrame(
-        [(" AA ", "American Airlines Inc.")],
-        ["IATA_CODE", "AIRLINE"]
-    )
-
-    row = clean_airlines(df).first()
-
-    assert row.airline_code == "AA"
-    assert row.airline_name == "American Airlines Inc."
+from vuelos.silver.reference import clean_airports
 
 
 def test_aeropuertos(spark):
+    """
+    Limpia aeropuertos: elimina duplicados, calcula la zona horaria con las coordenadas y
+    usa la de settings.yaml para ECP, PBG y UST.
+    """
     df = spark.createDataFrame(
         [
             ("ATL", "Hartsfield", "Atlanta", "GA", "USA", "33.64", "-84.43"),

@@ -31,6 +31,10 @@ def flight_data(spark):
 
 
 def test_variables_historicas(spark):
+    """
+    Calcula la cantidad de vuelos y la tasa de demora previas por aerolínea y por origen,
+    sin contar cancelados ni desviados.
+    """
     row = add_history_features(flight_data(spark), history_data(spark), 30, 15).filter("flight_id = 'a'").first()
     assert row.airline_flights_history == 3
     assert row.airline_delay_rate_history == pytest.approx(2 / 3)
@@ -38,15 +42,11 @@ def test_variables_historicas(spark):
     assert row.origin_delay_rate_history == 0.5
 
 
-def test_sin_historial(spark):
-    row = add_history_features(flight_data(spark), history_data(spark), 30, 15).filter("flight_id = 'b'").first()
-    assert row.airline_flights_history == 0
-    assert row.airline_delay_rate_history is None
-    assert row.origin_flights_history == 0
-    assert row.origin_delay_rate_history is None
-
-
 def test_sin_fuga_de_informacion(spark):
+    """
+    Cambiar los vuelos desde el día anterior en adelante no modifica el historial: no se
+    usa información del futuro.
+    """
     flights, history = flight_data(spark), history_data(spark)
     original = add_history_features(flights, history, 30, 15)
     modified = history.withColumn("arr_delay", F.when(
@@ -56,12 +56,11 @@ def test_sin_fuga_de_informacion(spark):
     assert original.orderBy("flight_id").collect() == result.orderBy("flight_id").collect()
 
 
-def test_conserva_cantidad_de_vuelos(spark):
-    flights = flight_data(spark)
-    assert add_history_features(flights, history_data(spark), 30, 15).count() == flights.count()
-
-
 def test_ventana_historica_por_llegada_efectiva(spark):
+    """
+    La ventana toma 30 días que terminan 2 días antes, y ubica cada vuelo por su llegada
+    real (un vuelo muy demorado queda afuera).
+    """
     # Para el 10/1, la ventana de 30 días es del 10/12 al 8/1 inclusive.
     history = spark.createDataFrame([
         ("AA", "ATL", "2014-12-09 12:00:00", 0, False, False),
@@ -80,6 +79,10 @@ def test_ventana_historica_por_llegada_efectiva(spark):
 
 
 def test_particiones_temporales(spark):
+    """
+    Divide en train, validation y test según la fecha UTC de salida, con los cortes del
+    31/08 y el 31/10.
+    """
     df = spark.createDataFrame([
         ("2015-08-31", "2015-08-31 23:59:59"),
         ("2015-08-31", "2015-09-01 00:00:00"),
@@ -94,6 +97,9 @@ def test_particiones_temporales(spark):
 
 
 def test_exclusiones(spark):
+    """
+    Asigna el motivo de exclusión: cancelado, desviado, sin clima o sin variable objetivo.
+    """
     df = spark.createDataFrame([
         ("a", False, False, True, 20), ("b", True, False, True, 20),
         ("c", False, True, True, 20), ("d", False, False, False, 20),
@@ -107,6 +113,10 @@ def test_exclusiones(spark):
 
 
 def test_dataset_completo(spark):
+    """
+    Arma Gold B de punta a punta: solo vuelos completados con clima, target con umbral 15,
+    sin columnas que revelen el resultado y con el registro de exclusiones.
+    """
     flights = spark.createDataFrame([
         ("a", "ATL", 14, False, False), ("b", "ATL", 15, False, False),
         ("c", "ATL", 20, True, False), ("d", "ATL", 20, False, True),

@@ -3,7 +3,7 @@ Utilidades de auditoría y trazabilidad.
 
 Cada carga a bronze lleva columnas de control que dicen de dónde vino el dato,
 cuándo se cargó y en qué lote. Además, el hash de fila permite detectar
-duplicados y cambios sin comparar columna por columna (Unidad 4).
+duplicados y cambios sin comparar columna por columna.
 """
 
 import uuid

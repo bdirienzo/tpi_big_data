@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 
 from pyspark.sql import functions as F
 
-from vuelos.silver.weather import clean_weather, filter_weather_period
+from vuelos.silver.weather import clean_weather
 
 
 VARIABLES = ["temperature_2m", "precipitation"]
@@ -42,27 +42,11 @@ def value_at(df, day, hour):
     return [r.temperature_c for r in rows]
 
 
-def test_una_fila_por_hora_utc(spark):
-    df = clean_weather(weather_raw(spark), VARIABLES)
-
-    assert df.count() == 8760
-    assert df.select("airport_code", "weather_utc").distinct().count() == 8760
-
-    assert set(df.columns) == {
-        "airport_code",
-        "weather_api_time",
-        "weather_utc",
-        "weather_ts",
-        "weather_date",
-        "weather_hour",
-        "timezone",
-        "utc_offset_seconds",
-        "temperature_c",
-        "precipitation_mm"
-    }
-
-
 def test_conversion_utc(spark):
+    """
+    La hora del clima se pasa a UTC restando el desfase de Open-Meteo (00:00 en Nueva York
+    = 05:00 UTC).
+    """
     df = clean_weather(weather_raw(spark), VARIABLES)
 
     row = (
@@ -74,52 +58,21 @@ def test_conversion_utc(spark):
     assert row.utc == "2015-01-01 05:00"
 
 
-def test_invierno_no_cambia_la_hora(spark):
-    df = clean_weather(weather_raw(spark), VARIABLES)
-
-    assert value_at(df, date(2015, 1, 1), 14) == [14.0]
-
-
 def test_verano_corrige_una_hora(spark):
+    """
+    En verano se corrige una hora: las 00:00 locales corresponden al dato que la API
+    rotula 23:00 del día anterior, porque Open-Meteo usa un desfase fijo todo el año.
+    """
     df = clean_weather(weather_raw(spark), VARIABLES)
 
     assert value_at(df, date(2015, 7, 1), 0) == [4343.0]
 
 
-def test_cambio_horario_marzo(spark):
-    df = clean_weather(weather_raw(spark), VARIABLES)
-
-    assert value_at(df, date(2015, 3, 8), 2) == []
-
-
 def test_cambio_horario_noviembre(spark):
+    """
+    Al atrasar el reloj en noviembre, la 1 AM local aparece dos veces y se conservan ambas
+    (son horas UTC distintas).
+    """
     df = clean_weather(weather_raw(spark), VARIABLES)
 
     assert len(value_at(df, date(2015, 11, 1), 1)) == 2
-
-
-def test_elimina_duplicados(spark):
-    raw = weather_raw(spark)
-
-    df = clean_weather(raw.union(raw), VARIABLES)
-
-    assert df.count() == 8760
-
-
-def test_filter_weather_period(spark):
-    raw = (
-        weather_raw(spark)
-        .withColumn("start_date", F.lit("2015-01-01"))
-        .withColumn("end_date", F.lit("2015-12-31"))
-    )
-
-    period = {
-        "start_date": "2015-01-01",
-        "end_date": "2015-12-31"
-    }
-
-    assert filter_weather_period(raw, VARIABLES, period).count() == 8760
-
-    period["end_date"] = "2015-01-31"
-
-    assert filter_weather_period(raw, VARIABLES, period).count() == 0

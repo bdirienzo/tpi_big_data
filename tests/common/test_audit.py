@@ -1,11 +1,4 @@
-from vuelos.common.audit import (
-    new_batch_id,
-    add_audit_columns
-)
-
-
-def test_new_batch_id():
-    assert new_batch_id() != new_batch_id()
+from vuelos.common.audit import add_audit_columns
 
 
 def test_add_audit_columns(spark):

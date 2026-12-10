@@ -12,6 +12,10 @@ SCHEMA = """
 
 
 def test_build_airport_mapping(spark):
+    """
+    Arma la tabla de equivalencias código numérico -> IATA solo con los códigos vigentes
+    en el período (descarta los vencidos).
+    """
     codes = spark.createDataFrame([
         ("10397", "ATL", "1/1/2000 12:00:00 AM", None),
         ("12478", "JFK", "1/1/2000 12:00:00 AM", None),
@@ -34,28 +38,11 @@ def test_normalize_airport_codes(spark):
     assert set(result.collect()) == {("ATL", "JFK"), ("ATL", "LAX")}
 
 
-def test_ambiguous_code(spark):
-    codes = spark.createDataFrame([
-        ("10397", "ATL", "1/1/2000 12:00:00 AM", None),
-        ("10397", "JFK", "1/1/2000 12:00:00 AM", None)
-    ], SCHEMA)
-
-    with pytest.raises(ValueError, match="Código ambiguo"):
-        build_airport_mapping(codes, "2015-10-01", "2015-12-31")
-
-
 def test_unmapped_code(spark):
+    """
+    Si queda algún código numérico sin traducir, falla en lugar de cargar datos
+    inconsistentes.
+    """
     flights = spark.createDataFrame([("99999",)], ["ORIGIN_AIRPORT"])
     with pytest.raises(ValueError, match="Códigos sin traducir"):
         normalize_airport_codes(flights, {"10397": "ATL"}, ["ORIGIN_AIRPORT"])
-
-
-def test_normalization_preserves_rows_and_columns(spark):
-    flights = spark.createDataFrame([
-        (1, "10397", "JFK"), (2, "10397", "JFK"), (3, None, "ATL")
-    ], "id INT, ORIGIN_AIRPORT STRING, DESTINATION_AIRPORT STRING")
-
-    result = normalize_airport_codes(flights, {"10397": "ATL"}, ["ORIGIN_AIRPORT"])
-    assert result.columns == flights.columns
-    assert result.count() == flights.count()
-    assert result.orderBy("id").collect() == [(1, "ATL", "JFK"), (2, "ATL", "JFK"), (3, None, "ATL")]

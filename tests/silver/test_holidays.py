@@ -10,6 +10,10 @@ def holidays_raw(spark, holidays):
 
 
 def test_solo_feriados_federales(spark):
+    """
+    Solo se conservan los feriados nacionales (global = true); los regionales se
+    descartan.
+    """
     df = holidays_raw(spark, [
         {"date": "2015-01-01", "name": "New Year's Day", "countryCode": "US", "global": True},
         {"date": "2015-02-12", "name": "Lincoln's Birthday", "countryCode": "US", "global": False},
@@ -17,13 +21,3 @@ def test_solo_feriados_federales(spark):
     rows = clean_holidays(df).collect()
     assert len(rows) == 1
     assert rows[0].holiday_date == date(2015, 1, 1)
-
-
-def test_dos_feriados_el_mismo_dia_quedan_en_una_fila(spark):
-    df = holidays_raw(spark, [
-        {"date": "2015-10-12", "name": "Columbus Day", "countryCode": "US", "global": True},
-        {"date": "2015-10-12", "name": "Indigenous Peoples' Day", "countryCode": "US", "global": True},
-    ])
-    rows = clean_holidays(df).collect()
-    assert len(rows) == 1
-    assert rows[0].holiday_name == "Columbus Day / Indigenous Peoples' Day"

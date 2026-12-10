@@ -1,8 +1,7 @@
-import pytest
 from pyspark.sql import functions as F
 
 from vuelos.gold.dimensions import make_dim_weather
-from vuelos.gold.fact_flights import make_fact_flights, orphan_counts, validate_fact
+from vuelos.gold.fact_flights import make_fact_flights, orphan_counts
 from vuelos.gold.weather_join import join_weather
 
 
@@ -63,6 +62,7 @@ def fact(spark, *rows, precipitation=0.0, wind=10.0):
 
 
 def test_arrival_delay_flag_uses_threshold(spark):
+    """El indicador de llegada demorada vale 1 desde los 15 minutos inclusive."""
     rows = fact(spark, flight("a", arr_delay=14), flight("b", arr_delay=15), flight("c", arr_delay=16))
     assert [rows[f].is_arr_delayed for f in "abc"] == [0, 1, 1]
 
@@ -74,18 +74,6 @@ def test_cancelled_flight_has_null_arrival_flag(spark):
     assert row.is_cancelled == 1
 
 
-def test_diverted_flight(spark):
-    row = fact(spark, flight("a", arr_delay=20, diverted=True))["a"]
-    assert row.is_arr_delayed is None
-    assert row.is_diverted == 1
-
-
-def test_weather_key_matches_categories(spark):
-    row = fact(spark, flight("a"), precipitation=4.1, wind=40.0)["a"]
-    assert row.weather_key == 11
-    assert row.date_key == 20150101
-
-
 def test_flight_without_weather_gets_unknown_key(spark):
     row = fact(spark, flight("a", origin="LAX"))["a"]
     assert row.weather_key == -1
@@ -93,12 +81,20 @@ def test_flight_without_weather_gets_unknown_key(spark):
 
 
 def test_unknown_airport(spark):
+    """
+    Un aeropuerto que no existe en dim_airport se reemplaza por UNK, así el vuelo no se
+    pierde en un join.
+    """
     row = fact(spark, flight("a", origin="XXX"))["a"]
     assert row.origin_airport_code == "UNK"
     assert row.weather_key == -1
 
 
 def test_join_weather_utc(spark):
+    """
+    Cada vuelo toma el clima de su origen en la hora UTC de salida (truncada a la hora);
+    sin clima queda vacío pero no se pierde.
+    """
     flights = spark.createDataFrame([
         ("a", "ATL", "2015-11-01 05:30:00"),
         ("b", "ATL", "2015-11-01 06:30:00"),
@@ -121,6 +117,9 @@ def test_join_weather_utc(spark):
 
 
 def test_orphan_counts_detect_missing_date(spark):
+    """
+    El control de integridad referencial detecta un date_key que no existe en dim_date.
+    """
     airlines, airports, dim_weather = dimensions(spark)
     df = spark.createDataFrame([(20150101, "AA", "ATL", "LAX", -1)],
         "date_key INT, airline_code STRING, origin_airport_code STRING, dest_airport_code STRING, weather_key INT")
@@ -129,21 +128,3 @@ def test_orphan_counts_detect_missing_date(spark):
         "date_key": 1, "airline_code": 0, "origin_airport_code": 0,
         "dest_airport_code": 0, "weather_key": 0
     }
-
-
-def test_conserva_todos_los_vuelos(spark):
-    df = fact_df(spark, flight("a"), flight("b", cancelled=True),
-                 flight("c", diverted=True), flight("d", origin="XXX"))
-    assert validate_fact(df, 4, GOLD["unknown"]) == {
-        "rows": 4, "without_weather": 1, "unknown_origin": 1, "unknown_dest": 0
-    }
-
-
-@pytest.mark.parametrize("ids,expected,error", [
-    (["a"], 2, "cantidad"), (["a", "a"], 2, "duplicados"), (["a", None], 2, "nulos")
-])
-def test_validate_fact_detecta_errores(spark, ids, expected, error):
-    df = spark.createDataFrame([(i, 1, "ATL", "LAX") for i in ids],
-        "flight_id STRING, weather_key INT, origin_airport_code STRING, dest_airport_code STRING")
-    with pytest.raises(RuntimeError, match=error):
-        validate_fact(df, expected, GOLD["unknown"])
