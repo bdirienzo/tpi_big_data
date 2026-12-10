@@ -3,7 +3,7 @@ from pyspark.sql import functions as F
 from vuelos.common.config import table_name
 
 
-def quality_checks(flights, airlines, airports, weather, expected_airports):
+def quality_checks(flights, airlines, airports, weather, holidays, expected_airports):
     completed = ~F.col("is_cancelled") & ~F.col("is_diverted")
 
     # Controles sobre vuelos en una sola agregación
@@ -110,7 +110,10 @@ def quality_checks(flights, airlines, airports, weather, expected_airports):
 
         ("weather_hourly", "aeropuertos_con_clima",
          max(expected_airports - w.airports, 0),
-         expected_airports, True)
+         expected_airports, True),
+
+        ("holidays", "holidays_no_vacia",
+         int(holidays.limit(1).count() == 0), 1, True)
     ]
 
 
@@ -124,6 +127,7 @@ def build_silver_quality(spark, settings, batch_id):
         read("airlines"),
         read("airports"),
         read("weather_hourly"),
+        read("holidays"),
         settings["weather"]["top_n_airports"]
     )
 

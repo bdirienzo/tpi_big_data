@@ -26,8 +26,6 @@ resources:
           timeout_seconds: 1800
           environment_key: Default
         - task_key: b1b_bronze_weather
-          depends_on:
-            - task_key: b1a_bronze_csv
           notebook_task:
             notebook_path: notebooks/bronze/b1b_bronze_weather
             source: GIT
@@ -58,7 +56,6 @@ resources:
           environment_key: Default
         - task_key: s2a_silver_flights
           depends_on:
-            - task_key: b1a_bronze_csv
             - task_key: s2b_silver_reference
           notebook_task:
             notebook_path: notebooks/silver/s2a_silver_flights
@@ -98,7 +95,7 @@ resources:
         - task_key: s2e_silver_quality
           depends_on:
             - task_key: s2a_silver_flights
-            - task_key: s2b_silver_reference
+            - task_key: s2d_silver_holidays
             - task_key: s2c_silver_weather
           notebook_task:
             notebook_path: notebooks/silver/s2e_silver_quality
@@ -110,7 +107,6 @@ resources:
         - task_key: g3a_gold_dimensions
           depends_on:
             - task_key: s2e_silver_quality
-            - task_key: s2d_silver_holidays
           notebook_task:
             notebook_path: notebooks/gold/g3a_gold_dimensions
             source: GIT
@@ -144,7 +140,6 @@ resources:
         - task_key: g3d_gold_ml_training
           depends_on:
             - task_key: s2e_silver_quality
-            - task_key: s2d_silver_holidays
           notebook_task:
             notebook_path: notebooks/gold/g3d_gold_ml_training
             source: GIT

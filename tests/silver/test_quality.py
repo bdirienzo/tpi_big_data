@@ -45,10 +45,15 @@ def results(
         "airport_code STRING, weather_utc STRING"
     )
 
+    holidays = spark.createDataFrame(
+        [("2015-01-01", "New Year's Day", "US")],
+        "holiday_date STRING, holiday_name STRING, country_code STRING"
+    )
+
     return {
         name: failed
         for _, name, failed, _, _ in quality_checks(
-            flights, airlines, airports, weather, 1
+            flights, airlines, airports, weather, holidays, 1
         )
     }
 

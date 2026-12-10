@@ -6,9 +6,10 @@ from pyspark.sql import functions as F
 
 from vuelos.common.api_requests import fetch_with_retries
 from vuelos.common.audit import add_audit_columns
-from vuelos.common.config import table_name
 from vuelos.common.errors import error_row, errors_dataframe, write_errors
-from vuelos.common.airport_codes import load_airport_mapping, normalize_airport_codes
+from vuelos.bronze.csv_ingestion import read_csv_as_strings
+from vuelos.common.config import landing_path, table_name
+from vuelos.common.airport_codes import build_airport_mapping, normalize_airport_codes
 
 
 def select_top_airports(flights, airports, n=50):
@@ -75,10 +76,13 @@ def ingest_weather(spark, settings, batch_id):
     source = settings["weather"]["api_url"]
     period = settings["period"]
 
-    flights = spark.table(table_name(settings, "bronze", "flights_raw"))
-    airports = spark.table(table_name(settings, "bronze", "airports_raw"))
+    # Se leen los CSV de landing (no las tablas de Bronze) para no esperar a b1a
+    flights = read_csv_as_strings(spark, landing_path(settings, "flights"))
+    airports = read_csv_as_strings(spark, landing_path(settings, "airports"))
+    codes = read_csv_as_strings(spark, landing_path(settings, "airport_codes"))
 
-    mapping = load_airport_mapping(spark, settings)
+    codes_period = settings["airport_codes"]
+    mapping = build_airport_mapping(codes, codes_period["start_date"], codes_period["end_date"])
     flights = normalize_airport_codes(flights, mapping, ["ORIGIN_AIRPORT"])
 
     top_airports = select_top_airports(
