@@ -20,7 +20,7 @@ def select_top_airports(flights, airports, n=50):
         .orderBy(F.desc("n_flights"), "airport_code").limit(n)
     )
 
-    coordinates = airports.select(
+    coordinates = airports.select( #de la tabla aeropuerto toma codigo, latitud, longitud
         F.col("IATA_CODE").alias("airport_code"),
         F.expr("try_cast(LATITUDE AS DOUBLE)").alias("latitude"),
         F.expr("try_cast(LONGITUDE AS DOUBLE)").alias("longitude")
@@ -30,6 +30,7 @@ def select_top_airports(flights, airports, n=50):
 
 
 def estimate_api_cost(n_airports, start_date, end_date, n_variables):
+    #calcula cuantas llamadas "consume" el pedido a la API
     """Fórmula de la consigna: ubicaciones x (días / 14) x (variables / 10)."""
     days = (date.fromisoformat(end_date) - date.fromisoformat(start_date)).days + 1
     if days <= 0:
@@ -37,7 +38,8 @@ def estimate_api_cost(n_airports, start_date, end_date, n_variables):
     return n_airports * max(1, (days / 14) * (n_variables / 10))
 
 
-def fetch_weather(airports, settings, fetch=fetch_with_retries, sleep=time.sleep):
+def fetch_weather(airports, settings, fetch=fetch_with_retries, sleep=time.sleep): #llama a fetch_with_retries en common/api_requests
+    #recorre los 50 aeropuertos y le pide el clima de cada uno. Arma dos listas: results y errors
     """Llama a la API por cada aeropuerto y separa respuestas exitosas y errores."""
     weather, period = settings["weather"], settings["period"]
     results, errors = [], []
@@ -81,7 +83,7 @@ def ingest_weather(spark, settings, batch_id):
     airports = read_csv_as_strings(spark, landing_path(settings, "airports"))
     codes = read_csv_as_strings(spark, landing_path(settings, "airport_codes"))
 
-    codes_period = settings["airport_codes"]
+    codes_period = settings["airport_codes"] #traduce los codigos de Octubre
     mapping = build_airport_mapping(codes, codes_period["start_date"], codes_period["end_date"])
     flights = normalize_airport_codes(flights, mapping, ["ORIGIN_AIRPORT"])
 
@@ -99,11 +101,11 @@ def ingest_weather(spark, settings, batch_id):
 
     print(f"Consumo estimado de la API: {cost:.1f} de 10.000 llamadas diarias")
 
-    results, errors = fetch_weather(top_airports, settings)
+    results, errors = fetch_weather(top_airports, settings) #llama a fetch_weather --> devuelve results y errors
 
     if results:
         schema = "airport_code STRING, start_date STRING, end_date STRING, response_json STRING"
-        df = add_audit_columns(spark.createDataFrame(results, schema), source, batch_id)
+        df = add_audit_columns(spark.createDataFrame(results, schema), source, batch_id) #le agrega la auditoria
 
         if not spark.catalog.tableExists(target):
             df.write.format("delta").saveAsTable(target)

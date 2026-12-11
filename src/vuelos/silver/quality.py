@@ -2,6 +2,7 @@ from pyspark.sql import functions as F
 
 from vuelos.common.config import table_name
 
+#Calculamos los 17 controles y devolvemos la lista. 
 
 def quality_checks(flights, airlines, airports, weather, holidays, expected_airports):
     completed = ~F.col("is_cancelled") & ~F.col("is_diverted")
@@ -122,7 +123,7 @@ def build_silver_quality(spark, settings, batch_id):
         table_name(settings, "silver", name)
     )
 
-    checks = quality_checks(
+    checks = quality_checks( #corremos los 17 controles sobre las 5 tablas Silver 
         read("flights"),
         read("airlines"),
         read("airports"),
@@ -153,14 +154,14 @@ def build_silver_quality(spark, settings, batch_id):
 
     target = table_name(settings, "silver", "dq_results")
 
-    if not spark.catalog.tableExists(target):
+    if not spark.catalog.tableExists(target): #si dq_results no existe, la crea 
         results.write.format("delta").saveAsTable(target)
     else:
         results.write.format("delta").mode("overwrite") \
             .option("replaceWhere", f"_batch_id = '{batch_id}'") \
             .saveAsTable(target)
 
-    failed_critical = [
+    failed_critical = [ #lista de controles criticos que fallaron
         c for t, c, failed, total, critical in checks
         if critical and failed > 0
     ]

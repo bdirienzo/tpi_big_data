@@ -33,6 +33,7 @@ def apply_overrides(settings, overrides):
     result["period"] = dict(settings["period"])
 
     for key, value in overrides.items():
+        #si el parametro vino vaciom se queda el valor de settings.yaml
         if value is None or value == "":
             continue
         if key == "catalog":
@@ -40,11 +41,13 @@ def apply_overrides(settings, overrides):
         elif key in ("start_date", "end_date"):
             result["period"][key] = value
         else:
+            #si llega un parametro que no existe, falla 
             raise ValueError(f"Parámetro desconocido: {key}")
 
     return result
 
 
+#get_job_params: lee los parametros que manda el job
 def get_job_params(dbutils, names):
     """Lee los parámetros del Job."""
     return {name: dbutils.widgets.get(name) for name in names}

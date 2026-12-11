@@ -16,15 +16,15 @@ def read_csv_as_strings(spark, path):
 
 def ingest_csv(spark, settings, file_key, batch_id):
     """Ingesta un archivo CSV en la capa Bronze."""
-
-    path = landing_path(settings, file_key)
+    
+    path = landing_path(settings, file_key) #arma la ruta del csv en el volumen
     target = table_name(settings, "bronze", f"{file_key}_raw")
     provider = "bts" if file_key == "airport_codes" else "kaggle"
     source = f"{provider}:{settings['landing']['files'][file_key]}"
 
     try:
         # 1. Leer el archivo original
-        df = read_csv_as_strings(spark, path)
+        df = read_csv_as_strings(spark, path) #llama read_csv_as_strings
 
         # 2. Verificar que no esté vacío
         if not df.take(1):

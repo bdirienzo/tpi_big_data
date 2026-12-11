@@ -16,16 +16,17 @@ DELAY_CAUSES = [
 ]
 
 
-def to_int(column):
+def to_int(column): #transformamos de texto a int 
     return F.expr(f"try_cast({column} AS DOUBLE)").cast("int")
 
 
-def hhmm_to_minutes(column):
+def hhmm_to_minutes(column): #conierte una hora en formato hhmm a minutos desde la medianoche
     hhmm = to_int(column)
     return (hhmm / 100).cast("int") * 60 + hhmm % 100
 
 
-def filter_flights_period(raw, period):
+def filter_flights_period(raw, period): 
+    #armamos la fecha y nos quedamos solo con los vuelos dentro del periodo de settings.yaml (2015)
     return raw.filter(
         F.expr("make_date(int(YEAR), int(MONTH), int(DAY))")
         .between(period["start_date"], period["end_date"])
@@ -33,14 +34,14 @@ def filter_flights_period(raw, period):
 
 
 def clean_flights(flights_raw, airports, mapping=None):
-    flights_raw = (
+    flights_raw = ( #guardamos copia de codigos originales, por trazabilidad
         flights_raw
         .withColumn("origin_airport_raw", F.col("ORIGIN_AIRPORT"))
         .withColumn("dest_airport_raw", F.col("DESTINATION_AIRPORT"))
     )
 
     if mapping is not None:
-        flights_raw = normalize_airport_codes(
+        flights_raw = normalize_airport_codes( #llamamos normalize_airport_codes de common/airport_codes
             flights_raw, mapping, ["ORIGIN_AIRPORT", "DESTINATION_AIRPORT"]
         )
 
@@ -88,7 +89,7 @@ def clean_flights(flights_raw, airports, mapping=None):
     )
 
     df = add_row_hash(df, FLIGHT_KEY, hash_column="flight_id")
-    columns = ["flight_id"] + [c for c in df.columns if c != "flight_id"]
+    columns = ["flight_id"] + [c for c in df.columns if c != "flight_id"] #armamos el flight_id con add_row_hash (common/audit)
     return df.select(*columns).dropDuplicates(["flight_id"])
 
 
@@ -97,7 +98,8 @@ def build_silver_flights(spark, settings, batch_id):
 
     raw = spark.table(table_name(settings, "bronze", "flights_raw"))
     raw = filter_flights_period(raw, settings["period"])
-    mapping = load_airport_mapping(spark, settings)
+    mapping = load_airport_mapping(spark, settings) 
+    #carga la tabla de equivalencias de octubre de common/airport_codes
     airports = spark.table(table_name(settings, "silver", "airports"))
 
     target = table_name(settings, "silver", "flights")

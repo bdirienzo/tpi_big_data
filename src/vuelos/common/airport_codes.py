@@ -8,6 +8,7 @@ def build_airport_mapping(codes, start_date, end_date):
     start = F.to_date("AIRPORT_START_DATE", "M/d/yyyy h:mm:ss a")
     end = F.to_date("AIRPORT_THRU_DATE", "M/d/yyyy h:mm:ss a")
 
+#Se queda solo con los codigos vigentes en el periodo
     valid = (
         codes.filter(
             (start <= F.lit(end_date).cast("date")) &
@@ -19,6 +20,7 @@ def build_airport_mapping(codes, start_date, end_date):
     mapping = {}
     for row in valid.collect():
         code, airport = row["AIRPORT_ID"], row["AIRPORT"]
+        #si un numero apunta a dos aeropuertos distintos, falla
         if code in mapping and mapping[code] != airport:
             raise ValueError(f"Código ambiguo: {code}")
         mapping[code] = airport
@@ -29,6 +31,9 @@ def build_airport_mapping(codes, start_date, end_date):
     return mapping
 
 
+
+
+#Lee bronze.airport_code_raw y arma la equivalencia
 def load_airport_mapping(spark, settings):
     codes = spark.table(table_name(settings, "bronze", "airport_codes_raw"))
     period = settings["airport_codes"]

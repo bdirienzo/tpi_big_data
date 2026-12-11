@@ -16,6 +16,7 @@ landing:
     airports: airports.csv
     airport_codes: master_coordinate.csv
 
+#AIRPORT_CODES: período en que vienen los códigos numéricos -> solo se usan equivalencias vigentes en esas fechas (common/airport_codes.py)
 airport_codes:
   start_date: "2015-10-01"
   end_date: "2015-12-31"
@@ -29,6 +30,7 @@ period:
   start_date: "2015-01-01"
   end_date: "2015-12-31"
 
+#Configuracion de la API de clima Open-Meteo 
 weather:
   api_url: https://archive-api.open-meteo.com/v1/archive
   top_n_airports: 50
@@ -44,18 +46,21 @@ weather:
   timeout_seconds: 60
   pause_seconds: 2
 
+#Configuracion de la API de feriados Nager.Date 
 holidays:
   api_url: https://date.nager.at/api/v3/PublicHolidays
   country: US
   timeout_seconds: 30
   max_retries: 3
 
+#ML: Parametros de Gold B 
 ml:
   delay_threshold_minutes: 15
   history_days: 30
   train_end: "2015-08-31"
   validation_end: "2015-10-31"
 
+#Gold: valores del modelo estrella 
 gold:
   unknown:
     code: UNK

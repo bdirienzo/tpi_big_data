@@ -6,13 +6,13 @@ from vuelos.gold.weather_join import join_weather
 from vuelos.gold.publish import publish_table
 from vuelos.gold.ml_dictionary import DICTIONARY, column_comments, make_dictionary
 
-
+#variables de clima que tiene que tener un vuelo para entrar a Gold 
 WEATHER_COLUMNS = [
     "temperature_c", "precipitation_mm", "snowfall_cm",
     "wind_speed_kmh", "wind_gusts_kmh", "cloud_cover_pct"
 ]
 
-
+#etiqueta cada vuelo con su motivo de exclusion, o "included" si entra a Gold B
 def add_exclusion_reason(df):
     """Identifica qué vuelos pueden formar parte de Gold B."""
     missing_weather = F.lit(False)
@@ -31,6 +31,7 @@ def add_exclusion_reason(df):
     )
 
 
+#Agregamos feriado, mes y fin de semana 
 def add_calendar_features(df, holidays):
     holiday_days = (
         holidays.select(F.col("holiday_date").alias("flight_date"))
@@ -43,11 +44,12 @@ def add_calendar_features(df, holidays):
         .withColumn("is_weekend", F.col("day_of_week") >= 6)
     )
 
-
+#convierte una fecha en número de día (desde 1970), para contar ventanas de días
 def day_number(column):
     return F.datediff(F.to_date(column), F.lit("1970-01-01").cast("date"))
 
 
+#historial de 30 días por aerolínea y por origen, sin fuga de información
 def add_history_features(flights, history, history_days, threshold):
     """Calcula el comportamiento histórico sin fuga de información."""
     history = (
@@ -74,6 +76,7 @@ def add_history_features(flights, history, history_days, threshold):
         daily = daily.unionByName(days).groupBy(key, "_day").agg(
             F.sum("n").alias("n"), F.sum("delayed").alias("delayed")
         )
+        #ventana: los 30 dias que terminan 2 dias antes del vuelo (no usa el futuro)
         window = Window.partitionBy(key).orderBy("_day").rangeBetween(-history_days - 1, -2)
         count_col = f"{prefix}_flights_history"
         rate_col = f"{prefix}_delay_rate_history"
@@ -87,7 +90,7 @@ def add_history_features(flights, history, history_days, threshold):
         flights = flights.join(stats, [key, "_day"], "left").fillna(0, subset=[count_col])
     return flights.drop("_day")
 
-
+#Train hasta train_end, validation hasta validation_end y el resto test 
 def add_split(df, train_end, validation_end):
     """Divide según la fecha UTC de la salida programada (sesión UTC)."""
     departure_date = F.to_date("sched_dep_utc")
@@ -99,6 +102,7 @@ def add_split(df, train_end, validation_end):
     )
 
 
+#Arma la tabla de entrenamiento y el congteo de exclusiones 
 def make_training(flights, weather, holidays, ml):
     """Construye el dataset y el registro de exclusiones."""
     threshold = ml["delay_threshold_minutes"]
@@ -112,6 +116,7 @@ def make_training(flights, weather, holidays, ml):
     return training.select(*DICTIONARY), log
 
 
+# (la principal, la llama el notebook g3d): arma, valida y guarda las 3 tablas de Gold B)
 def build_ml_training(spark, settings, batch_id):
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     read = lambda name: spark.table(table_name(settings, "silver", name))

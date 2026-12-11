@@ -3,7 +3,7 @@ from pyspark.sql import functions as F
 from vuelos.common.config import table_name
 from vuelos.gold.publish import publish_table
 
-
+#Descripcion de cada columna de las 4 dimensiones
 COMMENTS = {
     "dim_date": {
         "date_key": "Date key as integer yyyyMMdd",
@@ -42,8 +42,9 @@ COMMENTS = {
     }
 }
 
-
+#Una fila por dia del periodo, con feriado, fin de semana, mes, etc
 def make_dim_date(spark, start_date, end_date, holidays):
+    #genera todos los dias entre start_date y end_date 
     dates = spark.range(1).select(
         F.explode(
             F.sequence(
@@ -58,6 +59,7 @@ def make_dim_date(spark, start_date, end_date, holidays):
         "holiday_name"
     )
 
+    # left join por fecha: si es feriado trae el nombre, si no queda vacío
     return dates.join(holiday_days, "full_date", "left").select(
         F.date_format("full_date", "yyyyMMdd").cast("int").alias("date_key"),
         "full_date",
@@ -74,6 +76,7 @@ def make_dim_date(spark, start_date, end_date, holidays):
     )
 
 
+#las aerolineas de Silver + la fila UNK
 def make_dim_airline(spark, airlines, unknown_code, unknown_label):
     unknown = spark.createDataFrame(
         [(unknown_code, unknown_label)],
@@ -85,12 +88,14 @@ def make_dim_airline(spark, airlines, unknown_code, unknown_label):
     ).unionByName(unknown)
 
 
+#los aeropuertos de Silver + has_weather + la fila UNK
 def make_dim_airport(spark, airports, weather, unknown_code, unknown_label):
     with_weather = (
         weather.select("airport_code").distinct()
         .withColumn("has_weather", F.lit(True))
     )
 
+    # left join: los que no tienen clima quedan con has_weather = False
     dim = (
         airports.join(with_weather, "airport_code", "left")
         .fillna(False, subset=["has_weather"])
@@ -117,6 +122,7 @@ def make_dim_airport(spark, airports, weather, unknown_code, unknown_label):
     return dim.unionByName(unknown)
 
 
+#Pasa mm de lluvia o km/h de viento a su categoria, con los cortes de settings.yaml 
 def categorize(column, bins, labels):
     if len(labels) != len(bins) + 1:
         raise ValueError("Cantidad incorrecta de categorías")
@@ -133,6 +139,7 @@ def categorize(column, bins, labels):
     )
 
 
+#12 combinaciones de lluvia (4) x viento (3) + la fila -1 (sin clima)
 def make_dim_weather(
     spark, precipitation_labels, wind_labels,
     unknown_key, unknown_label
@@ -146,6 +153,7 @@ def make_dim_weather(
         for w, w_label in enumerate(wind_labels)
     ]
 
+    #agregamos la fila comodin: weather_key = -1, Unknown 
     rows.append(
         (unknown_key, unknown_label, 0, unknown_label, 0)
     )
@@ -162,6 +170,7 @@ def make_dim_weather(
     )
 
 
+# (la principal, la llama el notebook g3a): arma las 4 dimensiones y las publica
 def build_dimensions(spark, settings, batch_id):
     spark.conf.set("spark.sql.session.timeZone", "UTC")
 
@@ -207,6 +216,7 @@ def build_dimensions(spark, settings, batch_id):
 
     summary = {"batch_id": batch_id}
 
+    #guarda cada dim en Gold con publish_table
     for name, df in dimensions.items():
         target = table_name(settings, "gold", name)
 

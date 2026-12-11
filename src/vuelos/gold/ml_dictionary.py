@@ -34,7 +34,7 @@ DICTIONARY = {
     "split": ("Partición temporal del dataset", "Configuración", "Antes del vuelo")
 }
 
-
+#Devuelve solo la descripcion de cada columna
 def column_comments():
     return {
         name: info[0]
@@ -42,6 +42,7 @@ def column_comments():
     }
 
 
+#Arma la tabla gold.ml_dictionary 
 def make_dictionary(spark, df):
     rows = [
         (

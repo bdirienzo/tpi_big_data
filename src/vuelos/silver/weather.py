@@ -3,7 +3,7 @@ from pyspark.sql import functions as F
 from vuelos.common.config import table_name
 
 
-RENAMES = {
+RENAMES = { #renombramos las variables de la API a nombres mas claros
     "temperature_2m": "temperature_c",
     "precipitation": "precipitation_mm",
     "snowfall": "snowfall_cm",
@@ -13,7 +13,7 @@ RENAMES = {
 }
 
 
-def json_schema(variables):
+def json_schema(variables): #arma la estructura del JSON 
     arrays = ", ".join(f"{v}: ARRAY<DOUBLE>" for v in variables)
 
     return (
@@ -28,7 +28,7 @@ def explode_weather(weather_raw, variables):
     parsed = weather_raw.select(
         "airport_code",
         F.from_json("response_json", json_schema(variables)).alias("j")
-    )
+    ) #leemos el JSON que estaba como texto en response_json
 
     arrays = parsed.select(
         "airport_code",
@@ -56,7 +56,7 @@ def explode_weather(weather_raw, variables):
 
 def clean_weather(weather_raw, variables):
     """Conserva la hora original, UTC y local."""
-
+    
     df = explode_weather(weather_raw, variables)
 
     return (
@@ -78,6 +78,7 @@ def clean_weather(weather_raw, variables):
 
 
 def filter_weather_period(raw, variables, period):
+    #Se queda solo con el clima pedido para el período de settings.yaml, y después lo limpia.
     raw = raw.filter(
         (F.col("start_date") == period["start_date"]) &
         (F.col("end_date") == period["end_date"])

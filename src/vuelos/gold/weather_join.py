@@ -1,6 +1,7 @@
 from pyspark.sql import functions as F
 
 
+#Une cada vuelo con el clima de su aeropuerto de origen a la hora de salida UTC. 
 def join_weather(flights, weather):
     """Une vuelos y clima por aeropuerto y hora UTC."""
 
@@ -15,6 +16,7 @@ def join_weather(flights, weather):
         .withColumn("has_weather", F.lit(True))
     )
 
+    # left join: si no hay clima el vuelo NO se pierde, queda con has_weather = False
     return (
         flights.join(
             weather, ["origin_airport", "dep_hour_utc"], "left"

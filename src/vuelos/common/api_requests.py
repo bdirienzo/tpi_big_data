@@ -4,9 +4,10 @@ from typing import Optional
 
 import requests
 
+#ERRORES TRANSITORIOS : 429 = demasiados pedidos 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
-
+#Resultado de un pedido: codigo, texto, error y cantidad de intentos
 @dataclass
 class FetchResult:
     status_code: Optional[int]   # None si nunca hubo respuesta (timeout, sin conexión)
@@ -20,6 +21,7 @@ def backoff_seconds(attempt, base=2.0, cap=60.0):
     return min(cap, base ** attempt)
 
 
+#Si la API dice cuanto esperar, lo lee
 def parse_retry_after(value):
     """Lee el encabezado Retry-After (en segundos). Devuelve None si no es un número."""
     try:
@@ -29,6 +31,7 @@ def parse_retry_after(value):
     return seconds if seconds >= 0 else None
 
 
+# fetch_with_retries: hace el pedido a la API con reintentos. La usan fetch_weather y fetch_holidays
 def fetch_with_retries(get, url, params, timeout, max_retries, sleep=time.sleep):
     """
     Hace un GET con hasta max_retries reintentos.

@@ -4,7 +4,7 @@ from timezonefinder import TimezoneFinder
 from vuelos.common.config import table_name
 
 
-def clean_airlines(airlines_raw):
+def clean_airlines(airlines_raw): #limpia las aerolineas
     return (
         airlines_raw.select(
             F.trim("IATA_CODE").alias("airline_code"),
@@ -14,7 +14,8 @@ def clean_airlines(airlines_raw):
     )
 
 
-def clean_airports(airports_raw, timezone_overrides=None):
+def clean_airports(airports_raw, timezone_overrides=None): 
+    #limpia los aeropuertos y les calcula la zona horaria
     timezone_overrides = timezone_overrides or {}
 
     airports = (
@@ -30,19 +31,21 @@ def clean_airports(airports_raw, timezone_overrides=None):
         .dropDuplicates(["airport_code"])
     )
 
-    finder = TimezoneFinder()
+    finder = TimezoneFinder() #creamos el buscador de zonas horarias, llamamos a TimezoneFinder: libreria externa 
     rows = []
 
     for row in airports.collect():
         timezone = None
 
-        if row.latitude is not None and row.longitude is not None:
+        if row.latitude is not None and row.longitude is not None: 
+            #si tiene coordenadas --> calculamos su zona horaria
             timezone = finder.timezone_at(
                 lat=row.latitude,
                 lng=row.longitude
             )
 
         # Zona horaria de respaldo si faltan coordenadas
+        # Si no tiene: las busca en timezone_overrides de settings.yaml
         if timezone is None:
             timezone = timezone_overrides.get(row.airport_code)
 

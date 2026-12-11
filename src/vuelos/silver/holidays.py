@@ -20,7 +20,7 @@ def clean_holidays(holidays_raw):
 
 
 def build_silver_holidays(spark, settings, batch_id):
-    """Lee los feriados de Bronze, los explota y los guarda en Silver (full load)."""
+    """Lee los feriados de Bronze, los limpia y los guarda en Silver (full load)."""
     raw = spark.table(table_name(settings, "bronze", "holidays_raw"))
     target = table_name(settings, "silver", "holidays")
 

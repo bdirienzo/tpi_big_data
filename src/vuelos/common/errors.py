@@ -3,6 +3,7 @@ from pyspark.sql.types import StringType, StructField, StructType
 from vuelos.common.audit import add_audit_columns
 from vuelos.common.config import table_name
 
+#nombre de la tabla donde guardamos los errores 
 ERRORS_TABLE = "ingest_errors"
 
 # Columnas propias del error (las de auditoría se agregan con add_audit_columns)
