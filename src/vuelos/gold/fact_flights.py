@@ -122,7 +122,7 @@ def orphan_counts(fact, dim_date, dim_airline, dim_airport, dim_weather):
     return {key: fact.join(dim, key, "left_anti").count() for key, dim in dimensions.items()}
 
 
-#Validamos: (principal, la llama el notebook g3a): arma las 4 dimensiones y las publica
+#Controla que fact_flights tenga la misma cantidad de vuelos que Silver y sin flight_id repetidos
 def validate_fact(fact, expected_rows, unknown):
     """Controla el grano de la tabla y obtiene sus métricas en una agregación."""
     stats = fact.agg(
@@ -143,7 +143,6 @@ def validate_fact(fact, expected_rows, unknown):
 
 
 #( la principal, la llama el notebook g3b): arma, publica y valida fact_flights
-def build_fact_flights(spark, settings, batch_id):
 def build_fact_flights(spark, settings, batch_id):
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     gold = settings["gold"]
